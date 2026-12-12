@@ -28,6 +28,7 @@ import {
   AlertCircle,
   BarChart3,
   Link2,
+  Settings,
 } from "lucide-react";
 import {
   addQuestion,
@@ -62,6 +63,7 @@ function FormEditorContent() {
   const [saveState, setSaveState] = useState<"saved" | "saving">("saved");
   const [showTypeModal, setShowTypeModal] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const titleSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -424,6 +426,15 @@ function FormEditorContent() {
 
           <button
             type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#E5E3DF] bg-white text-[#4A4A4A] hover:bg-[#FAF9F7] transition-colors cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Settings</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => router.push(`/forms/${form.id}/results`)}
             className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#E5E3DF] bg-white text-[#4A4A4A] hover:bg-[#FAF9F7] transition-colors cursor-pointer"
           >
@@ -589,6 +600,59 @@ function FormEditorContent() {
         onClose={() => setShowTypeModal(false)}
         onSelect={handleAddQuestion}
       />
+
+      {showSettingsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            onClick={() => setShowSettingsModal(false)}
+            className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-[#E5E3DF] bg-white p-6 shadow-xl space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#191919]">
+                Form Settings
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(false)}
+                className="text-xs text-[#6B6B6B] hover:text-[#191919] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div className="rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] p-4">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-semibold text-[#191919]">
+                    Theme Settings
+                  </span>
+                  <span className="text-[10px] font-medium bg-white border border-[#E5E3DF] px-2 py-0.5 rounded">
+                    Default
+                  </span>
+                </div>
+                <p className="text-xs text-[#6B6B6B]">
+                  Warm neutral background (#FAF9F7) with Typeform purple accent
+                  (#6B4EFF). Custom themes coming soon.
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] p-4">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-semibold text-[#191919]">
+                    Thank-You Screen
+                  </span>
+                  <span className="text-[10px] font-medium bg-white border border-[#E5E3DF] px-2 py-0.5 rounded">
+                    Active
+                  </span>
+                </div>
+                <p className="text-xs text-[#6B6B6B]">
+                  Displays &ldquo;Thank you! Your response has been
+                  recorded.&rdquo; upon submission. Custom redirects coming soon.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastContainer
         toasts={toasts}
