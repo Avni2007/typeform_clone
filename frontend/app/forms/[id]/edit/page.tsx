@@ -575,7 +575,7 @@ function FormEditorContent() {
 
         {/* Right Sidebar: Live Preview */}
         {showPreview && (
-          <aside className="hidden lg:flex w-80 xl:w-96 border-l border-[#E5E3DF] bg-white flex-col shrink-0">
+          <aside className="fixed inset-y-14 right-0 z-30 w-full max-w-sm lg:static lg:inset-auto lg:z-auto lg:w-80 xl:w-96 border-l border-[#E5E3DF] bg-white flex flex-col shrink-0 shadow-xl lg:shadow-none">
             <LivePreviewPanel
               question={selectedQuestion}
               index={selectedIndex >= 0 ? selectedIndex : 0}
