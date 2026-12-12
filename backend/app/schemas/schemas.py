@@ -106,6 +106,15 @@ class FormResultsOut(BaseModel):
     analytics: List[QuestionAnalyticsOut] = Field(default_factory=list)
 
 
+class PublicFormOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str
+    description: Optional[str] = ""
+    public_id: str
+    questions: List[QuestionOut] = Field(default_factory=list)
+
+
 class FormCreate(BaseModel):
     title: str = Field(default="Untitled form", max_length=255)
     description: Optional[str] = ""

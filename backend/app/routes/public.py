@@ -1,10 +1,11 @@
+import math
 import re
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models import Answer, Form, Response
 from app.schemas.schemas import (
-    FormDetailOut,
+    PublicFormOut,
     QuestionOut,
     ResponseSubmit,
     ResponseSubmitOut,
@@ -38,18 +39,13 @@ def _is_empty(val) -> bool:
     return False
 
 
-@router.get("/{public_id}", response_model=FormDetailOut)
+@router.get("/{public_id}", response_model=PublicFormOut)
 def get_public_form(public_id: str, db: Session = Depends(get_db)):
     form = _get_published_form_or_404(db, public_id)
-    return FormDetailOut(
-        id=form.id,
+    return PublicFormOut(
         title=form.title,
         description=form.description or "",
-        status=form.status,
         public_id=form.public_id,
-        created_at=form.created_at,
-        updated_at=form.updated_at,
-        response_count=len(form.responses),
         questions=[QuestionOut.model_validate(q) for q in form.questions],
     )
 
@@ -72,9 +68,14 @@ def submit_public_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Question {item.question_id} does not belong to this form",
             )
+        if item.question_id in submitted_map:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Duplicate answer for question {item.question_id}",
+            )
         submitted_map[item.question_id] = item.value
 
-    # Validate required fields and formats
+    # Validate required fields and type-specific formats
     for q in form.questions:
         val = submitted_map.get(q.id)
         if q.required and _is_empty(val):
@@ -83,38 +84,105 @@ def submit_public_response(
                 detail=f"Question '{q.title}' is required",
             )
 
-        if not _is_empty(val):
-            if q.type == "email":
-                if not isinstance(val, str) or not EMAIL_REGEX.match(val.strip()):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail=f"Invalid email address for '{q.title}'",
-                    )
-            elif q.type == "number":
-                if isinstance(val, bool):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail=f"Invalid number for '{q.title}'",
-                    )
-                try:
-                    float(val)
-                except (TypeError, ValueError):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail=f"Invalid number for '{q.title}'",
-                    )
+        if _is_empty(val):
+            continue
+
+        settings = q.settings or {}
+        if q.type == "short_text":
+            if not isinstance(val, str) or len(val) > 500:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid short text for '{q.title}'",
+                )
+        elif q.type == "long_text":
+            if not isinstance(val, str) or len(val) > 5000:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid long text for '{q.title}'",
+                )
+        elif q.type == "email":
+            if (
+                not isinstance(val, str)
+                or len(val) > 254
+                or not EMAIL_REGEX.match(val.strip())
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid email address for '{q.title}'",
+                )
+        elif q.type == "number":
+            if isinstance(val, bool):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid number for '{q.title}'",
+                )
+            try:
+                num = float(val)
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid number for '{q.title}'",
+                )
+            if not math.isfinite(num):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Number must be finite for '{q.title}'",
+                )
+            if "min" in settings and num < float(settings["min"]):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Value for '{q.title}' must be at least {settings['min']}",
+                )
+            if "max" in settings and num > float(settings["max"]):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Value for '{q.title}' must be at most {settings['max']}",
+                )
+        elif q.type in ("multiple_choice", "dropdown"):
+            allowed = q.options or []
+            if not isinstance(val, str) or val not in allowed:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid choice for '{q.title}'",
+                )
+        elif q.type == "yes_no":
+            valid_yes_no = (True, False, "Yes", "No", "yes", "no", "true", "false")
+            if val not in valid_yes_no:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid Yes/No value for '{q.title}'",
+                )
+        elif q.type == "rating":
+            if isinstance(val, bool):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid rating for '{q.title}'",
+                )
+            try:
+                rating = int(val)
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid rating for '{q.title}'",
+                )
+            max_rating = int(settings.get("max", 5))
+            if rating < 1 or rating > max_rating:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Rating for '{q.title}' must be between 1 and {max_rating}",
+                )
 
     response_record = Response(form_id=form.id)
     db.add(response_record)
     db.flush()
 
-    for item in payload.answers:
-        if not _is_empty(item.value):
+    for q_id, val in submitted_map.items():
+        if not _is_empty(val):
             db.add(
                 Answer(
                     response_id=response_record.id,
-                    question_id=item.question_id,
-                    value=item.value,
+                    question_id=q_id,
+                    value=val,
                 )
             )
 

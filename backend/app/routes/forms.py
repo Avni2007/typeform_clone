@@ -144,6 +144,19 @@ def duplicate_form(form_id: int, db: Session = Depends(get_db)):
 @router.post("/{form_id}/publish", response_model=FormDetailOut)
 def publish_form(form_id: int, db: Session = Depends(get_db)):
     form = _get_form_or_404(db, form_id)
+    if not form.questions:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot publish a form with no questions",
+        )
+    for q in form.questions:
+        if q.type in ("multiple_choice", "dropdown"):
+            valid_opts = [o for o in (q.options or []) if isinstance(o, str) and o.strip()]
+            if not valid_opts:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Question '{q.title}' must have at least one non-empty option",
+                )
     form.status = "published"
     form.updated_at = utcnow()
     db.commit()
@@ -198,9 +211,13 @@ def reorder_questions(
 ):
     form = _get_form_or_404(db, form_id)
     question_map = {q.id: q for q in form.questions}
+    if len(payload.question_ids) != len(question_map) or set(payload.question_ids) != set(question_map.keys()):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="question_ids must be an exact permutation of the form's questions",
+        )
     for index, q_id in enumerate(payload.question_ids):
-        if q_id in question_map:
-            question_map[q_id].position = index
+        question_map[q_id].position = index
     form.updated_at = utcnow()
     db.commit()
     db.refresh(form)

@@ -153,7 +153,11 @@ function PublicFormContent() {
     if (!form || submitted || loading || error) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = (document.activeElement?.tagName || "").toLowerCase();
+      const activeEl = document.activeElement;
+      const activeTag = (activeEl?.tagName || "").toLowerCase();
+      const isNumberInput =
+        activeTag === "input" &&
+        (activeEl as HTMLInputElement).type === "number";
       const currentQ = form.questions[currentIndex];
 
       if (e.key === "Enter") {
@@ -164,13 +168,25 @@ function PublicFormContent() {
           }
           return;
         }
-        if (activeTag === "select") return;
+        if (activeTag === "select" || activeTag === "button" || activeTag === "a") {
+          return;
+        }
         e.preventDefault();
         handleNext();
-      } else if (e.key === "ArrowDown" && activeTag !== "textarea" && activeTag !== "select") {
+      } else if (
+        e.key === "ArrowDown" &&
+        activeTag !== "textarea" &&
+        activeTag !== "select" &&
+        !isNumberInput
+      ) {
         e.preventDefault();
         handleNext();
-      } else if (e.key === "ArrowUp" && activeTag !== "textarea" && activeTag !== "select") {
+      } else if (
+        e.key === "ArrowUp" &&
+        activeTag !== "textarea" &&
+        activeTag !== "select" &&
+        !isNumberInput
+      ) {
         e.preventDefault();
         handlePrevious();
       }
