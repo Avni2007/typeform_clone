@@ -18,12 +18,18 @@ import {
   MessageSquare,
   BarChart3,
   Link2,
+  ExternalLink,
+  LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 import {
   createForm,
   deleteForm,
   duplicateForm,
+  getMe,
   listForms,
+  logout,
   publishForm,
   unpublishForm,
   updateForm,
@@ -51,6 +57,8 @@ export default function DashboardPage() {
   const [filter, setFilter] = useState<FilterTab>("all");
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Modals
   const [renameTarget, setRenameTarget] = useState<FormSummary | null>(null);
@@ -74,9 +82,16 @@ export default function DashboardPage() {
 
   const fetchForms = useCallback(async () => {
     try {
+      const me = await getMe();
+      setUserEmail(me.email);
       const data = await listForms();
       setForms(data);
     } catch (err) {
+      const status = (err as Error & { status?: number })?.status;
+      if (status === 401) {
+        router.push("/login");
+        return;
+      }
       addToast(
         err instanceof Error ? err.message : "Failed to load forms",
         "error"
@@ -84,7 +99,12 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, router]);
+
+  const handleLogout = async () => {
+    await logout();
+    router.push("/login");
+  };
 
   useEffect(() => {
     fetchForms();
@@ -97,6 +117,13 @@ export default function DashboardPage() {
       return () => window.removeEventListener("click", handleClickOutside);
     }
   }, [openMenuId]);
+
+  const stats = useMemo(() => {
+    const published = forms.filter((f) => f.status === "published").length;
+    const drafts = forms.length - published;
+    const totalResponses = forms.reduce((sum, f) => sum + f.response_count, 0);
+    return { total: forms.length, published, drafts, totalResponses };
+  }, [forms]);
 
   const filteredForms = useMemo(() => {
     return forms.filter((form) => {
@@ -291,15 +318,86 @@ export default function DashboardPage() {
           </div>
         </nav>
 
-        <div className="pt-4 border-t border-[#E5E3DF] px-2">
-          <div className="text-xs text-[#6B6B6B]">Creator Workspace</div>
+        <div className="pt-4 border-t border-[#E5E3DF] px-2 space-y-2">
+          <div className="text-xs font-medium text-[#191919] truncate">
+            {userEmail || "Creator Workspace"}
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2 text-xs text-[#6B6B6B] hover:text-red-600 py-1 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
+          </button>
         </div>
       </aside>
+
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-40 md:hidden flex">
+          <div
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 bg-black/30"
+          />
+          <aside className="relative z-10 w-64 bg-white h-full flex flex-col px-4 py-6 border-r border-[#E5E3DF]">
+            <div className="flex items-center justify-between px-2 mb-8">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-[#6B4EFF] flex items-center justify-center text-white font-semibold text-sm">
+                  T
+                </div>
+                <span className="font-semibold tracking-tight text-base text-[#191919]">
+                  Typeform
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="p-1 text-[#6B6B6B] hover:text-[#191919]"
+                aria-label="Close navigation"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="flex-1 space-y-1">
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-[#F3F0FF] text-[#6B4EFF] font-medium text-sm"
+              >
+                <FolderKanban className="w-4 h-4" />
+                <span>My Forms</span>
+              </button>
+            </nav>
+            <div className="pt-4 border-t border-[#E5E3DF] px-2 space-y-2">
+              <div className="text-xs font-medium text-[#191919] truncate">
+                {userEmail || "Creator Workspace"}
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2 text-xs text-[#6B6B6B] hover:text-red-600 py-1"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Navigation */}
-        <header className="h-16 border-b border-[#E5E3DF] bg-white px-6 flex items-center justify-between gap-4">
+        <header className="h-16 border-b border-[#E5E3DF] bg-white px-4 md:px-6 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            className="md:hidden p-2 rounded-lg text-[#5A5A5A] hover:bg-[#F3F1ED]"
+            aria-label="Open navigation"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
           <div className="relative w-full max-w-md">
             <Search className="w-4 h-4 text-[#8C8A85] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -324,6 +422,34 @@ export default function DashboardPage() {
 
         {/* Workspace Body */}
         <main className="flex-1 p-6 md:p-10 max-w-6xl w-full mx-auto">
+          {/* Analytics Overview */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div className="rounded-2xl border border-[#E5E3DF] bg-white p-4">
+              <div className="text-xs text-[#6B6B6B]">Total forms</div>
+              <div className="text-2xl font-semibold text-[#191919] mt-1">
+                {stats.total}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#E5E3DF] bg-white p-4">
+              <div className="text-xs text-[#6B6B6B]">Published</div>
+              <div className="text-2xl font-semibold text-emerald-600 mt-1">
+                {stats.published}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#E5E3DF] bg-white p-4">
+              <div className="text-xs text-[#6B6B6B]">Drafts</div>
+              <div className="text-2xl font-semibold text-[#5A5A5A] mt-1">
+                {stats.drafts}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#E5E3DF] bg-white p-4">
+              <div className="text-xs text-[#6B6B6B]">Total responses</div>
+              <div className="text-2xl font-semibold text-[#6B4EFF] mt-1">
+                {stats.totalResponses}
+              </div>
+            </div>
+          </div>
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-[#191919]">
@@ -448,12 +574,39 @@ export default function DashboardPage() {
                               type="button"
                               onClick={() => {
                                 setOpenMenuId(null);
+                                router.push(`/forms/${form.id}/edit`);
+                              }}
+                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#191919] hover:bg-[#FAF9F7] text-left cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-[#6B6B6B]" />
+                              <span>Edit</span>
+                            </button>
+                            {form.status === "published" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  window.open(
+                                    `/form/${form.public_id}`,
+                                    "_blank"
+                                  );
+                                }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#191919] hover:bg-[#FAF9F7] text-left cursor-pointer"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5 text-[#6B6B6B]" />
+                                <span>Preview</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
                                 router.push(`/forms/${form.id}/results`);
                               }}
                               className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-[#191919] hover:bg-[#FAF9F7] text-left cursor-pointer"
                             >
                               <BarChart3 className="w-3.5 h-3.5 text-[#6B6B6B]" />
-                              <span>Results</span>
+                              <span>View responses</span>
                             </button>
                             {form.status === "published" && (
                               <button

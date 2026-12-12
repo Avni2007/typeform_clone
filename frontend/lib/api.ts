@@ -21,22 +21,59 @@ export async function apiFetch<T>(
   options?: RequestInit
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem("typeform_creator_token")
+      : null;
+
   const response = await fetch(url, {
     ...options,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options?.headers,
     },
   });
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    throw new Error(
+    const err = new Error(
       errorData?.detail || `API error: ${response.status} ${response.statusText}`
-    );
+    ) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
   }
 
   return response.json() as Promise<T>;
+}
+
+export async function login(
+  email: string,
+  password: string
+): Promise<{ email: string; token: string }> {
+  const res = await apiFetch<{ email: string; token: string }>(
+    "/api/auth/login",
+    {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }
+  );
+  if (typeof window !== "undefined" && res.token) {
+    localStorage.setItem("typeform_creator_token", res.token);
+  }
+  return res;
+}
+
+export async function logout(): Promise<void> {
+  await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("typeform_creator_token");
+  }
+}
+
+export async function getMe(): Promise<{ email: string }> {
+  return apiFetch<{ email: string }>("/api/auth/me", { cache: "no-store" });
 }
 
 export async function checkHealth(): Promise<HealthResponse> {

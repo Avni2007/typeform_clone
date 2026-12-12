@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 
@@ -95,6 +96,9 @@ class Response(Base):
 
 class Answer(Base):
     __tablename__ = "answers"
+    __table_args__ = (
+        UniqueConstraint("response_id", "question_id", name="uq_response_question"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     response_id = Column(

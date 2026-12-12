@@ -134,6 +134,82 @@ export function QuestionEditorCanvas({
             </div>
           </div>
         )}
+
+        {question.type === "number" && (
+          <div className="pt-4 grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#6B6B6B] mb-1">
+                Min value (optional)
+              </label>
+              <input
+                type="number"
+                value={
+                  question.settings?.min !== undefined
+                    ? String(question.settings.min)
+                    : ""
+                }
+                onChange={(e) => {
+                  const next = { ...(question.settings || {}) };
+                  if (e.target.value === "") delete next.min;
+                  else next.min = Number(e.target.value);
+                  onChange({ settings: next });
+                }}
+                placeholder="No min"
+                className="w-full text-sm text-[#191919] px-3 py-1.5 rounded-lg border border-[#E5E3DF] focus:border-[#6B4EFF] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#6B6B6B] mb-1">
+                Max value (optional)
+              </label>
+              <input
+                type="number"
+                value={
+                  question.settings?.max !== undefined
+                    ? String(question.settings.max)
+                    : ""
+                }
+                onChange={(e) => {
+                  const next = { ...(question.settings || {}) };
+                  if (e.target.value === "") delete next.max;
+                  else next.max = Number(e.target.value);
+                  onChange({ settings: next });
+                }}
+                placeholder="No max"
+                className="w-full text-sm text-[#191919] px-3 py-1.5 rounded-lg border border-[#E5E3DF] focus:border-[#6B4EFF] focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        {question.type === "rating" && (
+          <div className="pt-4">
+            <label className="block text-xs font-medium text-[#6B6B6B] mb-1">
+              Rating scale (max stars)
+            </label>
+            <select
+              value={Number(question.settings?.max) || 5}
+              onChange={(e) =>
+                onChange(
+                  {
+                    settings: {
+                      ...(question.settings || {}),
+                      max: Number(e.target.value),
+                    },
+                  },
+                  true
+                )
+              }
+              className="w-36 text-sm text-[#191919] px-3 py-1.5 rounded-lg border border-[#E5E3DF] focus:border-[#6B4EFF] focus:outline-none bg-white"
+            >
+              {[3, 4, 5, 7, 10].map((n) => (
+                <option key={n} value={n}>
+                  1 to {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
     </motion.div>
   );

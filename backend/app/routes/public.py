@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models import Answer, Form, Response
+from app.services.rate_limit import rate_limit
 from app.schemas.schemas import (
     PublicFormOut,
     QuestionOut,
@@ -54,6 +55,7 @@ def get_public_form(public_id: str, db: Session = Depends(get_db)):
     "/{public_id}/responses",
     response_model=ResponseSubmitOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit(max_requests=20, window_seconds=60))],
 )
 def submit_public_response(
     public_id: str, payload: ResponseSubmit, db: Session = Depends(get_db)

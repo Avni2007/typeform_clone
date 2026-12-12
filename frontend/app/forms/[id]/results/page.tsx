@@ -10,6 +10,8 @@ import {
   Loader2,
   Pencil,
   Star,
+  Download,
+  Search,
 } from "lucide-react";
 import { getFormResults } from "@/lib/api";
 import { FormResults, ResponseDetail } from "@/types/form";
@@ -41,6 +43,7 @@ function FormResultsContent() {
   const [error, setError] = useState<string | null>(null);
   const [selectedResponse, setSelectedResponse] =
     useState<ResponseDetail | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     if (!params.id || Number.isNaN(formId)) {
@@ -72,6 +75,47 @@ function FormResultsContent() {
       cancelled = true;
     };
   }, [params.id, formId]);
+
+  const handleExportCsv = () => {
+    if (!results || results.responses.length === 0) return;
+    const headers = [
+      "Response ID",
+      "Submitted At",
+      ...results.analytics.map((q) => q.title),
+    ];
+    const rows = results.responses.map((resp) => {
+      const ansMap = new Map(
+        resp.answers.map((a) => [a.question_id, formatAnswerValue(a.value)])
+      );
+      return [
+        String(resp.id),
+        resp.submitted_at,
+        ...results.analytics.map((q) => ansMap.get(q.question_id) ?? ""),
+      ];
+    });
+    const csv = [headers, ...rows]
+      .map((row) =>
+        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${results.form_title.toLowerCase().replace(/\s+/g, "-")}-responses.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const filteredResponses = results
+    ? results.responses.filter((resp) => {
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        return resp.answers.some((a) =>
+          formatAnswerValue(a.value).toLowerCase().includes(q)
+        );
+      })
+    : [];
 
   if (loading) {
     return (
@@ -244,9 +288,31 @@ function FormResultsContent() {
 
             {/* Responses Table */}
             <section>
-              <h3 className="text-sm font-semibold text-[#191919] mb-4">
-                Individual Responses
-              </h3>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <h3 className="text-sm font-semibold text-[#191919]">
+                  Individual Responses ({filteredResponses.length})
+                </h3>
+                <div className="flex items-center gap-2.5">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#8C8A85] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Filter answers..."
+                      className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E5E3DF] rounded-lg focus:outline-none focus:border-[#6B4EFF]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#191919] border border-[#E5E3DF] bg-white hover:bg-[#FAF9F7] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
               <div className="rounded-2xl border border-[#E5E3DF] bg-white overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
@@ -258,7 +324,7 @@ function FormResultsContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F0EEEA] text-sm">
-                      {results.responses.map((resp, idx) => (
+                      {filteredResponses.map((resp, idx) => (
                         <tr
                           key={resp.id}
                           onClick={() => setSelectedResponse(resp)}

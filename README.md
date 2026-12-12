@@ -2,32 +2,38 @@
 
 A full-stack Typeform clone built with **Next.js 16 (App Router, TypeScript, Tailwind CSS, Framer Motion, dnd-kit)** and **FastAPI (Python, SQLAlchemy, SQLite)**.
 
-## Project Structure
+## Features
+
+- **Creator Authentication**: Signed session-cookie & Bearer-token authentication (`/login`) protecting all creator CRUD, builder, and results endpoints.
+- **Creator Dashboard (`/`)**: Analytics overview (Total Forms, Published, Drafts, Total Responses), search, All/Drafts/Published filters, responsive mobile drawer, create/rename/duplicate/delete/publish/unpublish, and copy public link.
+- **Three-Panel Form Builder (`/forms/[id]/edit`)**:
+  - 8 question types: `short_text`, `long_text`, `multiple_choice`, `dropdown`, `email`, `number`, `yes_no`, `rating`.
+  - Drag-and-drop question reordering (`dnd-kit`), debounced autosave, required toggle, description/help text, numeric min/max & rating scale settings, and live respondent preview.
+- **Public Respondent Experience (`/form/[public_id]`)**: Full-screen, one-question-at-a-time conversational UI with Framer Motion transitions, progress bar, Enter/Arrow keyboard navigation, client & server validation, duplicate-submission prevention, and Thank-You screen (no login required).
+- **Results & Analytics (`/forms/[id]/results`)**: Question-level summary statistics, response filtering, individual response detail modal, and CSV export.
+
+## Architecture & Database Schema
 
 ```text
-typeform-clone/
-├── frontend/          # Next.js App Router + TypeScript + Tailwind CSS
-│   ├── app/
-│   │   ├── page.tsx                 # Creator Dashboard
-│   │   ├── forms/[id]/edit/         # Three-panel Form Builder
-│   │   ├── forms/[id]/results/      # Results & Analytics Dashboard
-│   │   └── form/[public_id]/        # Public Respondent Experience
-│   ├── components/
-│   ├── hooks/
-│   ├── lib/
-│   └── types/
-├── backend/           # FastAPI + SQLAlchemy + SQLite
-│   ├── app/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── schemas/
-│   │   └── services/
-│   ├── database.py
-│   ├── main.py
-│   └── requirements.txt
-├── .gitignore
-└── README.md
+Form (1) ──< (N) Question
+ │                 │
+ │                 │ (1)
+ ▼ (N)             ▼ (N)
+Response (1) ──< Answer   [UniqueConstraint(response_id, question_id)]
 ```
+
+- **forms**: `id`, `title`, `description`, `status` (`draft`/`published`), `public_id` (unique), `created_at`, `updated_at`
+- **questions**: `id`, `form_id` (FK), `title`, `description`, `type`, `required`, `position`, `options` (JSON), `settings` (JSON)
+- **responses**: `id`, `form_id` (FK), `submitted_at`
+- **answers**: `id`, `response_id` (FK), `question_id` (FK), `value` (JSON)
+
+## API Reference
+
+- **Health**: `GET /api/health`
+- **Auth**: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- **Forms (Protected)**: `GET /api/forms`, `POST /api/forms`, `GET /api/forms/{id}`, `PATCH /api/forms/{id}`, `DELETE /api/forms/{id}`, `POST /api/forms/{id}/duplicate`, `POST /api/forms/{id}/publish`, `POST /api/forms/{id}/unpublish`, `GET /api/forms/{id}/results`
+- **Questions (Protected)**: `POST /api/forms/{id}/questions`, `PUT /api/forms/{id}/questions/reorder`, `PATCH /api/questions/{id}`, `DELETE /api/questions/{id}`
+- **Public (No Auth, Rate-Limited)**: `GET /api/public/forms/{public_id}`, `POST /api/public/forms/{public_id}/responses`
 
 ## Local Setup & Running
 
@@ -41,7 +47,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
 ```
 
-The API will be available at `http://localhost:8000` (health check: `GET /api/health`).
+Default creator credentials (override via `CREATOR_EMAIL` / `CREATOR_PASSWORD`):
+- Email: `creator@typeform.local`
+- Password: `typeform123`
 
 ### 2. Frontend (Next.js)
 
@@ -51,30 +59,7 @@ npm install
 npm run dev
 ```
 
-The frontend will be available at `http://localhost:3000`.
+## Deployment (Render + Vercel)
 
-## Environment Variables
-
-### Backend (`backend/.env`)
-See `backend/.env.example`:
-- `DATABASE_URL`: SQLAlchemy database URL (default: `sqlite:///./typeform_clone.db`)
-- `CORS_ORIGINS`: Comma-separated allowed frontend origins (e.g. `http://localhost:3000,https://your-app.vercel.app`)
-
-### Frontend (`frontend/.env.local`)
-See `frontend/.env.example`:
-- `NEXT_PUBLIC_API_URL`: Base URL of the FastAPI backend (e.g. `http://localhost:8000` or your deployed backend URL)
-
-## Production Deployment
-
-1. **Backend (Render / Railway / Fly.io)**:
-   - Start command:
-     ```bash
-     python -m uvicorn main:app --host 0.0.0.0 --port $PORT
-     ```
-   - Mount a persistent disk/volume for SQLite and set `DATABASE_URL=sqlite:////data/typeform_clone.db` (or use a managed database URL).
-   - Set `CORS_ORIGINS` to your deployed frontend URL.
-
-2. **Frontend (Vercel)**:
-   - Root directory: `frontend`
-   - Build command: `npm run build`
-   - Set `NEXT_PUBLIC_API_URL` to your deployed backend URL.
+- **Backend (Render)**: Uses `render.yaml` (`rootDir: backend`, `python -m uvicorn main:app --host 0.0.0.0 --port $PORT`, `PYTHON_VERSION=3.11.9`). Mount a persistent disk at `/data` with `DATABASE_URL=sqlite:////data/typeform_clone.db` for persistent SQLite storage (Render Free's local filesystem is ephemeral).
+- **Frontend (Vercel)**: Set `Root Directory` to `frontend`, `Framework Preset` to `Next.js`, and `NEXT_PUBLIC_API_URL` to your Render backend URL.
